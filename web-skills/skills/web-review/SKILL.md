@@ -98,7 +98,7 @@ Correctness first, then the web-specific checks below. Apply REVIEW.md. Only men
 3. **Doc / example drift** — prose or spec edits that leave request/response examples, README snippets or `.env.example` stale.
 
 **Mechanical scans** (every effort level, no verify step, `+` lines only, cap 10 per file):
-- **Ticket keys in code comments** (`#\d+` issue refs or `KEY-\d+` in comments) → 🟡, belongs in the commit/PR.
+- **Ticket keys in the repo's files** (`#\d+` issue refs, `KEY-\d+` or "Ticket \d+" in code, comments, config, IaC, tests, docs, README, `CLAUDE.md`, `REVIEW.md`) → 🟡, belongs in the commit/PR/tracker. Skip hex colors (`#181818`) and a generic `Closes #N` placeholder in convention text.
 - **Symbol names in comments** → 🟡 (🟠 if already wrong). Exceptions: `@param`-style tags, external names (Web APIs, headers, env vars, SDK methods, CSS properties), cross-file pointers.
 - **Over-long call-site comments** (> 2 lines) or the same explanation repeated across sites → 🟡; recommend module block comment, `docs/`/ADR, or CLAUDE.md. Deliberate module-header blocks are fine.
 - Heavy pre-existing violations in a touched file → one 🔵 with a count; mention `/web-develop`'s cleanup pass.

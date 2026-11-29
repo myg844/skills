@@ -130,6 +130,10 @@ Comments describe behavior, never name functions, variables, fields, props, hook
 
 Not violations: structured tags whose job is the name (`@param cohortId`, `@returns`) — judge only the description; names from outside the codebase (HTTP headers, DOM/Web APIs, SDK methods, env var names, CSS properties, CLI flags); cross-file pointers where naming the file or concept is the point. If a comment can only be written by naming the symbol, the name is the problem — fix the name.
 
+## No ticket numbers in the repo's files
+
+Never write issue or ticket references (`#123`, `KEY-123`, "Ticket 13", "the story from #12") into code, comments, config, IaC, tests, docs, README, `CLAUDE.md` or `REVIEW.md`. They go stale when tickets close, split or get renumbered, and a draft's ticket number is not the tracker's. Describe the behavior or the pending work instead (`// Rate limiting arrives with the auth API.`, not `// TODO #42`). Ticket keys belong only in the branch name, commit messages, PR titles/bodies and the tracker. This also applies to `CLAUDE.md` edits suggested in a plan or ticket's documentation section. Exception: the repo's own convention text may show a generic placeholder (`Closes #N`).
+
 ## Comment length — one line, or ask where the prose belongs
 
 One line by default, two at most at a call site. A paragraph-worthy mechanism (auth flow, caching contract, scheduling semantics) → draft it, then ask **once** at the end where it goes: (1) one block comment at the top of the module/function, (2) `docs/` or an ADR, (3) `CLAUDE.md` if it should steer future work. No answer → option 1 at the narrowest scope. Never repeat the explanation across call sites.
@@ -155,6 +159,7 @@ Default **no**. Comment-only, behavior-preserving — no renames, no refactors (
 - Never enforce authorization only on the client.
 - Never edit companion docs in another repo, and never bump a version field.
 - Never write symbol names into comments or let a call-site comment exceed two lines.
+- Never write ticket or issue numbers into code, comments, config, docs or `CLAUDE.md`; they belong in commits, PRs and the tracker.
 - Never blanket-rewrite a file when a surgical edit will do.
 
 ## Failure handling
