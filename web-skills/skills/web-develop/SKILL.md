@@ -1,0 +1,166 @@
+---
+name: web-develop
+argument-hint: "[#123 | KEY-123] [scope hint | plan-mode | inline]"
+description: Implement a ticket end-to-end in a web codebase as a senior engineer — read the issue (plus its epic, siblings and linked issues), grill when scope is thin, propose 2–3 approaches, get a plan approved, then edit, run the fast local checks (typecheck, lint, unit tests) and stop at uncommitted changes. Sibling of web-ticket / web-plan / web-review. Use when the user says "do #123", "implement this ticket", "build this story", or starts a branch and wants the work done. Refuses epics. Never commits, pushes, deploys, or changes ticket state.
+---
+
+# web-develop
+
+Implements one ticket. Reads it, grills if thin, proposes approaches, drafts a plan, and — after approval — edits the working tree. **Stops at uncommitted edits.** No commits, pushes, PRs, deploys, migrations against shared environments, or ticket transitions.
+
+Config, tracker mapping and conventions: `${CLAUDE_PLUGIN_ROOT}/skills/web-ticket/reference/project-config.md`. Companion-doc catalog: web-ticket §8. Review rules: web-review §REVIEW.md. Read them at runtime.
+
+## Invocation patterns
+
+| User typed | Behavior |
+|---|---|
+| `/web-develop #123` | Implement that issue |
+| `/web-develop` | Find a key in the branch name (`123-…`, `feature/123-…`, `KEY-123`); else ask |
+| `/web-develop #123 <hint>` | Same, with an extra steer |
+| `/web-develop #123 plan-mode` / `inline` | Force where the plan is shown |
+
+Follow-ups ("now also do X") are normal conversation in the same session.
+
+## Hard refusals
+
+- **Epics** → *"Epics aren't implementable end-to-end. Pick a child story/task/bug, or run `/web-plan` to break it down."*
+- **Too thin after one grilling round** → *"Ticket is too thin to plan responsibly. Run `/web-ticket update <key> <notes>` to add design + test notes, then re-run."* Name what's missing; never fabricate it.
+- **Anything past uncommitted edits** — no `git add/commit/push`, no `gh pr create`, no deploy, no `terraform apply`, no migration or seed against staging/production, no ticket state change.
+
+## Workflow
+
+### 1. Resolve the key
+Arg → branch name → recent commit messages. Several distinct keys → ask which is primary.
+
+### 2. Fetch the ticket and its surroundings (parallel)
+- GitHub: `gh issue view <n> --json number,title,body,labels,milestone,state,url,comments`; parent/sub-issues via `gh api repos/{o}/{r}/issues/<n>/parent` and `/sub_issues` (ignore if unsupported); issues referenced in the body → one line each (key, state, title).
+- Jira: `getJiraIssue` (markdown, `*all`), parent epic, `parent = KEY` siblings, issue links — one line each.
+Don't deep-read every link; surface them so the user can flag what matters.
+
+### 3. Refuse early on epics.
+
+### 4. Repo context (parallel; don't ask what you can derive)
+```bash
+git rev-parse --show-toplevel; git branch --show-current; git status --porcelain; git log -n 20 --oneline
+ls CLAUDE.md REVIEW.md AGENTS.md README.md package.json pnpm-workspace.yaml turbo.json tsconfig*.json .nvmrc 2>/dev/null
+```
+Read `CLAUDE.md`, `REVIEW.md` (its rules bind during implementation, not just review), and the relevant `package.json` scripts. Identify the stack **from the repo** — framework, router, UI library, data layer, test runners, lint/format, IaC. No built-in matrix.
+
+### 5. Branch hygiene
+If the branch doesn't reference the key: *"Current branch `<b>` doesn't reference #123. Create `<n>-<slug>` from `<default>`?"* (slug ≤ 40 chars kebab-case from the title; follow the repo's branch convention if CLAUDE.md states one). Default branch via `gh repo view --json defaultBranchRef -q .defaultBranchRef.name`, fallback `git symbolic-ref`. Dirty tree → don't switch; show it and ask. Declined → continue with a one-line note.
+
+### 6. Grill only when something concrete is missing
+No clear "done"; an unreachable linked design; one-sentence ticket the links don't fill; no test approach derivable; **no authorization rule for new data access**; UI work with no states/copy. 1–4 batched questions. Well-shaped ticket → skip.
+
+### 7. Propose 2–3 approaches, gate on a pick
+```
+Approach A — <name>  (recommended: <half-sentence why>)
+  • What it does: 1–2 sentences
+  • Tradeoff:     concrete (new table index, touches shared auth middleware, client-only so no API change, adds a dependency…)
+  • Rough size:   small/medium/large, <N> files
+Approach B — …
+```
+Options must be substantively different; if there's only one real approach, say so and continue. Don't list approaches CLAUDE.md / REVIEW.md rule out — name the constraint instead. Ask with `AskUserQuestion` (inline: *"Which approach? (A / B / C / other)"*). No explicit pick = not approved.
+
+### 8. Ask once where the plan goes
+Built-in plan mode or inline preview (skipped with `plan-mode` / `inline`).
+
+### 9. Plan — mandatory, gate on approval
+```
+Ticket:        #123 — <title>           [type, state, milestone]
+Epic:          #12 — <title>            (if any)
+Linked:        …                        (if any)
+
+Goal           — one paragraph
+Approach       — 3–8 bullets; cite REVIEW.md rules where they bind
+Files          — paths created/modified, one line of intent each
+Contract       — API / types / data-model changes (or "none")
+Security       — authz rule, input validation, secrets, PII handling (or "no new surface")
+UX             — states, copy keys, RTL/a11y notes (UI work only)
+Tests          — which unit / integration / e2e tests are added or extended, where
+Checks         — local commands that will be run after edits
+Out of scope   — explicit non-goals
+Open questions — what ticket + repo couldn't resolve
+Companion docs — web-ticket §8 impact
+```
+Plan mode → `EnterPlanMode`; inline → fenced block + *"Approve? (yes / edit <section> / cancel)"*. No edits before an explicit yes. "Skip the plan, just go" still gets a one-paragraph plan and needs a yes.
+
+### 10. Implement
+- Surgical `Edit`s; match the surrounding code's conventions and the repo's formatter.
+- **Web defaults unless the repo says otherwise:** strict TypeScript, no `any` without a reason; validate input at the API boundary (schema lib the repo already uses); enforce authorization server-side on every read and write, never only in the UI; no secrets or server-only config in client bundles; no PII in logs or analytics; user-facing strings through the i18n layer, never inline; logical CSS properties (`margin-inline-start`, `start/end`) so RTL works; accessible markup (labels, roles, focus, keyboard); handle loading / empty / error states; dates via the repo's timezone-aware helpers.
+- New dependency → only if the plan named it; otherwise stop and ask.
+- Data-model changes must be backward-compatible with the currently deployed code (expand → migrate → contract); state the deploy order in the summary.
+- Apply REVIEW.md while editing; conflict with the plan → surface it, don't pick silently.
+- Comments: §Comment hygiene and §Comment length.
+- Plan turns out wrong mid-way (file doesn't exist, contract conflicts) → **stop and re-plan**: "Plan needs revision because <X>; here's the delta."
+- Note pre-existing rule violations in the files you touch for §Cleanup pass. Offer, don't do.
+
+### 11. Run the fast local checks
+After edits, run what the repo defines for the touched packages — typically `typecheck`, `lint`, and **unit** tests (e.g. `pnpm --filter <pkg> typecheck && pnpm --filter <pkg> lint && pnpm --filter <pkg> test`). Fix failures your change caused; report pre-existing ones without fixing them. **Don't** run e2e suites, anything needing cloud credentials, or anything touching a shared environment unless the user asks — give the command instead. If dependencies aren't installed or the network is off, say so and give the commands.
+
+### 12. Companion docs
+Start from the ticket's `# documentation` section — every bullet is in scope; account for each (edited or reminded). Re-run web-ticket §8 against the actual diff; if the ticket's list is incomplete or wrong, say so. **Same repo → edit** (e.g. `.env.example`, OpenAPI spec, translation file, README, ADR). **Other repo → remind.** Version fields → remind only; never bump.
+
+### 13. Stop and summarize
+```
+#123  — <title>                         [type, milestone]
+Branch:    <branch>                      [created / existing]
+Plan:      approved via <plan-mode | inline>
+Edits:     <N> changed, <M> created
+   • path — intent
+Checks:    typecheck ✅  lint ✅  unit ✅ (<n> tests)   — or what failed and why
+Not run:   e2e: <command>                (omit if none)
+Deploy:    <order / migration notes>     (omit if none)
+Cleanup:   … (separate concern; omit if none/declined)
+Companion: … edited / reminders …
+Reminders: version bump likely — … (omit if none)
+
+Next: /web-review branch
+```
+End with the biggest residual risk, or *"Ready for self-review."*
+
+## Comment hygiene — no symbol names in comments
+
+Comments describe behavior, never name functions, variables, fields, props, hooks or parameters — so `grep` lands on definitions and call sites only, and comments don't rot on rename. Applies to every comment form (`//`, `/* */`, JSDoc/TSDoc prose, `{/* */}` in JSX, `#`, `TODO`s).
+
+```ts
+// bad:  calls fetchOverdue() and stores it in overdueList
+// good: Load participants who missed the current stage and cache them for the dashboard.
+```
+
+Not violations: structured tags whose job is the name (`@param cohortId`, `@returns`) — judge only the description; names from outside the codebase (HTTP headers, DOM/Web APIs, SDK methods, env var names, CSS properties, CLI flags); cross-file pointers where naming the file or concept is the point. If a comment can only be written by naming the symbol, the name is the problem — fix the name.
+
+## Comment length — one line, or ask where the prose belongs
+
+One line by default, two at most at a call site. A paragraph-worthy mechanism (auth flow, caching contract, scheduling semantics) → draft it, then ask **once** at the end where it goes: (1) one block comment at the top of the module/function, (2) `docs/` or an ADR, (3) `CLAUDE.md` if it should steer future work. No answer → option 1 at the narrowest scope. Never repeat the explanation across call sites.
+
+## Cleanup pass — offer module-wide, comments only
+
+Keep a tally of pre-existing violations (comment rules, REVIEW.md) in files you touched — don't hunt. After the feature edits, ask once:
+```
+Pre-existing violations in files I touched:
+  apps/admin/src/cohort/Dashboard.tsx   9 comments naming symbols; 1 over-long
+Clean these up too? (all / per-file / just edited files / no)
+```
+Default **no**. Comment-only, behavior-preserving — no renames, no refactors (list those as reminders). Apply after feature edits and list separately; the commit split is the user's. Over ~10 files or dwarfing the ticket diff → recommend a separate ticket instead. Ask once per session.
+
+## Things to never do
+
+- Never stage, commit, push, open a PR, deploy, apply IaC, or migrate/seed a shared environment.
+- Never change ticket state, assignees or labels.
+- Never accept an epic; never invent missing requirements.
+- Never draft the full plan before an approach is picked, or edit before the plan is approved.
+- Never add a dependency, test framework or new top-level tool the plan didn't name.
+- Never put secrets, tokens or real personal data in code, fixtures, tests or `.env.example`.
+- Never enforce authorization only on the client.
+- Never edit companion docs in another repo, and never bump a version field.
+- Never write symbol names into comments or let a call-site comment exceed two lines.
+- Never blanket-rewrite a file when a surgical edit will do.
+
+## Failure handling
+
+- No key found → ask once. Tracker fetch fails → show the error, abort.
+- Partial link fetch failure → continue, note which links failed.
+- Dirty tree on branch switch → don't switch; ask.
+- Checks can't run (deps missing, no network) → say so, give the commands, don't mark them passed.
+- Plan mode unavailable → inline, with a one-line note.

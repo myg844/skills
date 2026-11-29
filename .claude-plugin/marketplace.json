@@ -1,0 +1,14 @@
+{
+  "name": "web-skills",
+  "owner": {
+    "name": "myg844"
+  },
+  "plugins": [
+    {
+      "name": "web-skills",
+      "source": "./web-skills",
+      "description": "Planning, ticketing, implementing, reviewing and release-notes skills for web projects in Claude Code",
+      "version": "0.1.0"
+    }
+  ]
+}

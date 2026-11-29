@@ -1,0 +1,9 @@
+{
+  "name": "web-skills",
+  "description": "Planning, ticketing, implementing, reviewing and release-notes skills for web projects in Claude Code",
+  "version": "0.1.0",
+  "author": {
+    "name": "myg844"
+  },
+  "repository": "https://github.com/myg844/web-skills"
+}
