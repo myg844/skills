@@ -1,12 +1,12 @@
 ---
 name: web-develop
 argument-hint: "[#123 | KEY-123] [scope hint | plan-mode | inline]"
-description: Implement a ticket end-to-end in a web codebase as a senior engineer — read the issue (plus its epic, siblings and linked issues), grill when scope is thin, propose 2–3 approaches, get a plan approved, then edit, run the fast local checks (typecheck, lint, unit tests) and stop at uncommitted changes. Sibling of web-ticket / web-plan / web-review. Use when the user says "do #123", "implement this ticket", "build this story", or starts a branch and wants the work done. Refuses epics. Never commits, pushes, deploys, or changes ticket state.
+description: Implement a ticket end-to-end in a web codebase as a senior engineer — read the issue (plus its epic, siblings and linked issues), grill when scope is thin, propose 2–3 approaches, get a plan approved, then edit, run the fast local checks (typecheck, lint, unit tests), get a fresh-context review from a web-review subagent, and stop at uncommitted changes. Sibling of web-ticket / web-plan / web-review. Use when the user says "do #123", "implement this ticket", "build this story", or starts a branch and wants the work done. Refuses epics. Never commits, pushes, deploys, or changes ticket state.
 ---
 
 # web-develop
 
-Implements one ticket. Reads it, grills if thin, proposes approaches, drafts a plan, and — after approval — edits the working tree. **Stops at uncommitted edits.** No commits, pushes, PRs, deploys, migrations against shared environments, or ticket transitions.
+Implements one ticket. Reads it, grills if thin, proposes approaches, drafts a plan, and — after approval — edits the working tree, runs the local checks and has a fresh-context subagent review the result. **Stops at uncommitted edits.** No commits, pushes, PRs, deploys, migrations against shared environments, or ticket transitions.
 
 Config, tracker mapping and conventions: `${CLAUDE_PLUGIN_ROOT}/skills/web-ticket/reference/project-config.md`. Companion-doc catalog: web-ticket §8. Review rules: web-review §REVIEW.md. Read them at runtime.
 
@@ -18,6 +18,8 @@ Config, tracker mapping and conventions: `${CLAUDE_PLUGIN_ROOT}/skills/web-ticke
 | `/web-develop` | Find a key in the branch name (`123-…`, `feature/123-…`, `KEY-123`); else ask |
 | `/web-develop #123 <hint>` | Same, with an extra steer |
 | `/web-develop #123 plan-mode` / `inline` | Force where the plan is shown |
+| `/web-develop #123 review=<low\|medium\|high>` | Effort for the §13 review (default `medium`) |
+| `/web-develop #123 no-review` | Skip the §13 review |
 
 Follow-ups ("now also do X") are normal conversation in the same session.
 
@@ -101,7 +103,21 @@ After edits, run what the repo defines for the touched packages — typically `t
 ### 12. Companion docs
 Start from the ticket's `# documentation` section — every bullet is in scope; account for each (edited or reminded). Re-run web-ticket §8 against the actual diff; if the ticket's list is incomplete or wrong, say so. **Same repo → edit** (e.g. `.env.example`, OpenAPI spec, translation file, README, ADR). **Other repo → remind.** Version fields → remind only; never bump.
 
-### 13. Stop and summarize
+### 13. Fresh-context review
+Skipped with `no-review`. After §12 (and the cleanup pass, if accepted), have the diff reviewed by an agent that didn't write it. Use the Agent tool with `subagent_type: "general-purpose"` — **not** a fork, so it starts without this conversation and judges the code only against the ticket, `CLAUDE.md` and `REVIEW.md`. Resolve `${CLAUDE_PLUGIN_ROOT}` to an absolute path first; prompt:
+```
+Review a branch you did not write. Repo: <repo root>.
+Invoke the skill web-skills:web-review with args: branch ticket=<key> <effort> headless
+If that skill isn't available, read <absolute path to web-review/SKILL.md> and follow it with those args.
+Read-only: don't edit, stage or commit anything. Return the full review as your final message.
+```
+`<effort>` is `review=` or `medium`; never `max` (a subagent can't start the reviewers `max` needs).
+
+**Wait for the result** — make no edits while the reviewer reads the tree. Then show its review verbatim under the summary and ask once: *"Fix the 🔴/🟠 findings? (all / pick / no)"*. Fixes follow the approved plan's scope (a finding that needs a plan change → re-plan, §10); rerun §11 after fixing. Don't start a second review automatically — offer `/web-review branch`.
+
+Agent fails or returns nothing → say so, and recommend `/web-review branch` in a fresh session (`/clear` first). Never substitute a review in this context: the point is eyes that didn't write the code.
+
+### 14. Stop and summarize
 ```
 #123  — <title>                         [type, milestone]
 Branch:    <branch>                      [created / existing]
@@ -114,10 +130,11 @@ Deploy:    <order / migration notes>     (omit if none)
 Cleanup:   … (separate concern; omit if none/declined)
 Companion: … edited / reminders …
 Reminders: version bump likely — … (omit if none)
+Review:    <🔴 n · 🟠 n · 🟡 n · 🔵 n> at <effort> — fixed: <…> / skipped / failed: <why>
 
-Next: /web-review branch
+Next: commit, or /web-review branch after further changes
 ```
-End with the biggest residual risk, or *"Ready for self-review."*
+Then the subagent's review. End with the biggest residual risk, or *"Reviewed; ready to commit."*
 
 ## Comment hygiene — no symbol names in comments
 
@@ -161,6 +178,7 @@ Default **no**. Comment-only, behavior-preserving — no renames, no refactors (
 - Never write symbol names into comments or let a call-site comment exceed two lines.
 - Never write ticket or issue numbers into code, comments, config, docs or `CLAUDE.md`; they belong in commits, PRs and the tracker.
 - Never blanket-rewrite a file when a surgical edit will do.
+- Never review your own diff in place of the §13 subagent, or edit while it runs.
 
 ## Failure handling
 

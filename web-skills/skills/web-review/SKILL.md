@@ -19,6 +19,8 @@ Config and tracker mapping: `${CLAUDE_PLUGIN_ROOT}/skills/web-ticket/reference/p
 | `/web-review branch` | Branch mode — diff vs. the default branch |
 | `… <focus>` | Only one lens: `ticket-alignment`, `comments`, `checklist`, `code` |
 | `… <effort>` | Lens C depth: `low` / `medium` (default) / `high` / `max` |
+| `… ticket=<key>` | Use this ticket for Lens A instead of deriving it |
+| `… headless` | Running as a subagent (web-develop starts it this way) — see §Headless |
 
 ## Inputs (parallel; don't ask what you can derive)
 
@@ -37,11 +39,13 @@ gh api graphql -F owner=<o> -F repo=<r> -F number=<n> -f query='
 gh repo view --json defaultBranchRef -q .defaultBranchRef.name 2>/dev/null || git symbolic-ref --short refs/remotes/origin/HEAD | sed 's|^origin/||'
 git fetch origin <default> --quiet              # offline → use local ref, warn it may be stale
 BASE=$(git merge-base HEAD origin/<default>)
-git diff $BASE...HEAD; git log $BASE..HEAD --format='%H %s'; git status --porcelain
+git diff $BASE; git log $BASE..HEAD --format='%H %s'; git status --porcelain
+git ls-files --others --exclude-standard
 git rev-list --left-right --count origin/<default>...HEAD
 ```
+The diff runs from the merge base to the **working tree**, so commits and uncommitted edits are reviewed together (web-develop stops before committing). Read untracked files from the list in full as new files, except build output, lockfiles and binaries.
 
-**Both** — linked ticket: PR `closingIssuesReferences` → branch name → PR title/body → commits (`#\d+`, `KEY-\d+`); none → ask once (`none` skips Lens A). Fetch per the tracker mapping. Read `REVIEW.md` at the repo root if present and apply it silently.
+**Both** — linked ticket: `ticket=<key>` argument → PR `closingIssuesReferences` → branch name → PR title/body → commits (`#\d+`, `KEY-\d+`); none → ask once (`none` skips Lens A). Fetch per the tracker mapping. Read `REVIEW.md` at the repo root if present and apply it silently.
 
 ## Lens A — Ticket alignment
 
@@ -59,7 +63,7 @@ Compare the diff with `what needs to be done`, `design`, `how is it tested`:
 
 **Branch mode → pre-PR checklist** — report only what fires:
 - **WIP / fixup commits** — subjects matching `(?i)^(wip|fixup!|squash!|tmp|temp|debug)\b`.
-- **Uncommitted / untracked** — especially `.env*` (other than `.env.example`), keys, `*.pem`, large binaries, build output (`dist/`, `.next/`, `out/`, `coverage/`), `node_modules`.
+- **Uncommitted / untracked files that shouldn't be committed** — especially `.env*` (other than `.env.example`), keys, `*.pem`, large binaries, build output (`dist/`, `.next/`, `out/`, `coverage/`), `node_modules`.
 - **Behind base** → rebase/merge first.
 - **TODO / FIXME / XXX** added by this branch (`path:line`).
 - **Leftover debugging** added — `console.log`/`debugger`, `.only(` / `.skip(` in tests, `test.fixme`.
@@ -110,7 +114,7 @@ Correctness first, then the web-specific checks below. Apply REVIEW.md. Only men
 ```
 PR #<n> — <title>        [<state>, draft: <y/n>, mergeable: <…>, checks: <pass/fail/pending>]
    — or —
-Branch <branch> → base <default>   [ahead <a>, behind <b>]
+Branch <branch> → base <default>   [ahead <a>, behind <b>, uncommitted: <n> files]
 Ticket: #123 — <title>   [<state>, milestone <m>]
 
 ## Ticket alignment
@@ -121,6 +125,15 @@ Ticket: #123 — <title>   [<state>, milestone <m>]
 <any 🔴 → block · 🟠 → address before merge / before opening PR · only 🟡/🔵 → ready, optional polish · or: rebase / clean WIP / add tests / blocked on ticket clarity>
 ```
 End with one sentence: the single biggest thing between this work and the next step.
+
+## Headless
+
+With `headless`, the review runs in a subagent with no user to talk to and returns its output to the agent that started it:
+- **Never ask.** No ticket found → skip Lens A and say so in its section. No `origin/<default>` → use the local default branch and say so.
+- **Read-only.** No REVIEW.md appends, no saved report, no file edits of any kind.
+- **Don't offer to run the local checks** — the caller already ran them; just predict CI failures.
+- **Parallel mode** — subagents can't start agents; at `max`, run Lens C inline and say so.
+- Return the full review in the §Output format as the final message, nothing after it.
 
 ## REVIEW.md
 
@@ -142,7 +155,7 @@ Read `<repo-root>/REVIEW.md` and apply it to Lens C (and cross-cutting preferenc
 ## Failure handling
 
 - No PR for the branch → branch mode with a note (error only if a PR ref was given and can't be resolved).
-- Offline → local refs, warn that base/ahead-behind may be stale. No `origin/<default>` → ask for the base.
+- Offline → local refs, warn that base/ahead-behind may be stale. No `origin/<default>` → ask for the base (headless: §Headless).
 - GraphQL fails → `gh pr view --comments` + REST review comments; warn resolution status is approximate.
 - Ticket fetch fails → show the error; run B and C; mark A skipped.
 - Companion query fails → "unverifiable (no access)"; state which repos were checked.
