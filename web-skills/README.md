@@ -10,7 +10,7 @@ Claude Code skills for planning and shipping web projects. Part of the [`myg844-
 
 - `/web-skills:web-plan` — Draft and iterate on local planning docs (analysis, implementation plan, tickets draft) in `reports/`; hands tickets to `web-ticket`.
 - `/web-skills:web-ticket` — Create or update stories, bugs, tasks and epics (GitHub Issues by default, Jira optional) from per-type templates, with the companion-doc impact recorded on the ticket. Preview first, writes only after approval.
-- `/web-skills:web-develop` — Implement a ticket end-to-end: read it and its epic/links, propose approaches, get a plan approved, edit, run typecheck/lint/unit tests, get a review from a fresh-context `web-review` subagent, stop at uncommitted changes.
+- `/web-skills:web-develop` — Implement a ticket end-to-end: read it and its epic/links, propose approaches, get a plan approved, edit, run typecheck/lint/unit tests, get a review from a fresh-context `web-review` subagent and apply the fixes it recommends (asks only about approach and plan), then ask whether to commit, push and open the PR, review again, or run the slower checks.
 - `/web-skills:web-review` — Review a PR or a local branch (committed and uncommitted changes): ticket alignment, open comments or pre-PR checklist, and a web-focused code review (authz, privacy, data model, i18n/RTL, a11y, performance, IaC).
 - `/web-skills:web-release-notes` — Release notes between two refs: plain-language product notes in the product's UI language, or technical notes into `CHANGELOG.md` / a draft GitHub Release.
 

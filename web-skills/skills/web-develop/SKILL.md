@@ -1,12 +1,12 @@
 ---
 name: web-develop
 argument-hint: "[#123 | KEY-123] [scope hint | plan-mode | inline]"
-description: Implement a ticket end-to-end in a web codebase as a senior engineer — read the issue (plus its epic, siblings and linked issues), grill when scope is thin, propose 2–3 approaches, get a plan approved, then edit, run the fast local checks (typecheck, lint, unit tests), get a fresh-context review from a web-review subagent, and stop at uncommitted changes. Sibling of web-ticket / web-plan / web-review. Use when the user says "do #123", "implement this ticket", "build this story", or starts a branch and wants the work done. Refuses epics. Never commits, pushes, deploys, or changes ticket state.
+description: Implement a ticket end-to-end in a web codebase as a senior engineer — read the issue (plus its epic, siblings and linked issues), grill when scope is thin, propose 2–3 approaches, get a plan approved, then edit, run the fast local checks (typecheck, lint, unit tests), get a fresh-context review from a web-review subagent and act on it (asking only about approach and plan), then offer next steps — commit, push and open the PR, review again, or more checks. Sibling of web-ticket / web-plan / web-review. Use when the user says "do #123", "implement this ticket", "build this story", or starts a branch and wants the work done. Refuses epics. Commits, pushes and opens a PR only when the user picks that at the end; never merges, deploys, or changes ticket state.
 ---
 
 # web-develop
 
-Implements one ticket. Reads it, grills if thin, proposes approaches, drafts a plan, and — after approval — edits the working tree, runs the local checks and has a fresh-context subagent review the result. **Stops at uncommitted edits.** No commits, pushes, PRs, deploys, migrations against shared environments, or ticket transitions.
+Implements one ticket. Reads it, grills if thin, proposes approaches, drafts a plan, and — after approval — edits the working tree, runs the local checks and has a fresh-context subagent review the result, then asks what's next (§15). **Commits, pushes and opens a PR only when the user picks that option.** Never merges, deploys, migrates shared environments, or transitions tickets.
 
 Config, tracker mapping and conventions: `${CLAUDE_PLUGIN_ROOT}/skills/web-ticket/reference/project-config.md`. Companion-doc catalog: web-ticket §8. Review rules: web-review §REVIEW.md. Read them at runtime.
 
@@ -27,7 +27,7 @@ Follow-ups ("now also do X") are normal conversation in the same session.
 
 - **Epics** → *"Epics aren't implementable end-to-end. Pick a child story/task/bug, or run `/web-plan` to break it down."*
 - **Too thin after one grilling round** → *"Ticket is too thin to plan responsibly. Run `/web-ticket update <key> <notes>` to add design + test notes, then re-run."* Name what's missing; never fabricate it.
-- **Anything past uncommitted edits** — no `git add/commit/push`, no `gh pr create`, no deploy, no `terraform apply`, no migration or seed against staging/production, no ticket state change.
+- **Git and tracker writes outside §15** — no `git add/commit/push` or `gh pr create` unless the user picked it in §15; never merge, deploy, `terraform apply`, migrate or seed staging/production, or change ticket state.
 
 ## Workflow
 
@@ -95,7 +95,7 @@ Plan mode → `EnterPlanMode`; inline → fenced block + *"Approve? (yes / edit 
 - Apply REVIEW.md while editing; conflict with the plan → surface it, don't pick silently.
 - Comments: §Comment hygiene and §Comment length.
 - Plan turns out wrong mid-way (file doesn't exist, contract conflicts) → **stop and re-plan**: "Plan needs revision because <X>; here's the delta."
-- Note pre-existing rule violations in the files you touch for §Cleanup pass. Offer, don't do.
+- Note pre-existing rule violations in the files you touch for §Cleanup pass; handle them there, not mid-feature.
 
 ### 11. Run the fast local checks
 After edits, run what the repo defines for the touched packages — typically `typecheck`, `lint`, and **unit** tests (e.g. `pnpm --filter <pkg> typecheck && pnpm --filter <pkg> lint && pnpm --filter <pkg> test`). Fix failures your change caused; report pre-existing ones without fixing them. **Don't** run e2e suites, anything needing cloud credentials, or anything touching a shared environment unless the user asks — give the command instead. If dependencies aren't installed or the network is off, say so and give the commands.
@@ -104,7 +104,7 @@ After edits, run what the repo defines for the touched packages — typically `t
 Start from the ticket's `# documentation` section — every bullet is in scope; account for each (edited or reminded). Re-run web-ticket §8 against the actual diff; if the ticket's list is incomplete or wrong, say so. **Same repo → edit** (e.g. `.env.example`, OpenAPI spec, translation file, README, ADR). **Other repo → remind.** Version fields → remind only; never bump.
 
 ### 13. Fresh-context review
-Skipped with `no-review`. After §12 (and the cleanup pass, if accepted), have the diff reviewed by an agent that didn't write it. Use the Agent tool with `subagent_type: "general-purpose"` — **not** a fork, so it starts without this conversation and judges the code only against the ticket, `CLAUDE.md` and `REVIEW.md`. Resolve `${CLAUDE_PLUGIN_ROOT}` to an absolute path first; prompt:
+Skipped with `no-review`. After §12 (and the cleanup pass, if any), have the diff reviewed by an agent that didn't write it. Use the Agent tool with `subagent_type: "general-purpose"` — **not** a fork, so it starts without this conversation and judges the code only against the ticket, `CLAUDE.md` and `REVIEW.md`. Resolve `${CLAUDE_PLUGIN_ROOT}` to an absolute path first; prompt:
 ```
 Review a branch you did not write. Repo: <repo root>.
 Invoke the skill web-skills:web-review with args: branch ticket=<key> <effort> headless
@@ -113,11 +113,16 @@ Read-only: don't edit, stage or commit anything. Return the full review as your 
 ```
 `<effort>` is `review=` or `medium`; never `max` (a subagent can't start the reviewers `max` needs).
 
-**Wait for the result** — make no edits while the reviewer reads the tree. Then show its review verbatim under the summary and ask once: *"Fix the 🔴/🟠 findings? (all / pick / no)"*. Fixes follow the approved plan's scope (a finding that needs a plan change → re-plan, §10); rerun §11 after fixing. Don't start a second review automatically — offer `/web-review branch`.
+**Wait for the result** — make no edits while the reviewer reads the tree. Then, without asking:
+1. **Print the review verbatim.**
+2. **Print your recommendation per finding** — `fix`, or `skip` with the reason (false positive — say why; pre-existing; outside the approved plan → suggest a follow-up ticket). Default: fix every correct 🔴/🟠 inside the plan; fix 🟡/🔵 when small and in scope, else skip with a reason.
+3. **Follow it**: apply the fixes, rerun §11, and note each outcome for the §14 `Review:` line.
+
+The one exception — a finding that changes *how the ticket is solved* (different approach, contract or data-model change, new dependency, scope growth): don't fix it unasked. Present it like §7, gate on a pick, then re-plan (§10). Don't start a second review automatically — offer `/web-review branch`.
 
 Agent fails or returns nothing → say so, and recommend `/web-review branch` in a fresh session (`/clear` first). Never substitute a review in this context: the point is eyes that didn't write the code.
 
-### 14. Stop and summarize
+### 14. Summarize
 ```
 #123  — <title>                         [type, milestone]
 Branch:    <branch>                      [created / existing]
@@ -132,9 +137,23 @@ Companion: … edited / reminders …
 Reminders: version bump likely — … (omit if none)
 Review:    <🔴 n · 🟠 n · 🟡 n · 🔵 n> at <effort> — fixed: <…> / skipped / failed: <why>
 
-Next: commit, or /web-review branch after further changes
+Proposed:  commit  <type>(<area>): <subject>
+           PR      <title>   (Closes #123)
 ```
-Then the subagent's review. End with the biggest residual risk, or *"Reviewed; ready to commit."*
+Then each review finding with its outcome (fixed / skipped: why). End with the biggest residual risk, or *"Reviewed; ready to commit."* Then §15.
+
+**Questions after the plan is approved:** only when a decision changes how the ticket is solved (§10 re-plan, §13 exception). Everything else after approval — review fixes, cleanup pass, where long comment prose goes — decide, say what you chose and why, and carry on.
+
+### 15. Ask what's next
+One `AskUserQuestion`, recommended option first (label it *(Recommended)*), based on where things stand:
+- **Commit, push and open a PR** — recommended when checks pass and no 🔴/🟠 is left. Existing PR for the branch (`gh pr view --json url`) → *commit and push to <PR>*. Not on a ticket branch → offer the §5 branch first.
+- **Review again** — a new fresh-context subagent (§13); recommended when the fixes were large or touched authz/data access.
+- **Run the slower checks** — integration / e2e the repo defines (`docker compose up` first if they need it); recommended when the change touches the API, data access or screens.
+- **Stop here** — leave the changes uncommitted.
+
+On *commit/PR*: stage only the files in the §14 list (never `.env*`, keys, build output); one commit — `git add -A` is never used. Follow the repo's conventions (Conventional Commits, branch naming, PR template, `Closes #N` in the PR body, attribution lines the session requires). Push with `-u`, `gh pr create` with a body of: what changed, why, how it was tested, review outcome, companion-doc reminders. Never `--force`, never merge, never `--admin`. Print the PR URL and mention `/steward` to watch CI.
+
+On *review again* or *checks*: run it, act on the results like §13, then ask §15 again. *Other* → do what the user says within these rules.
 
 ## Comment hygiene — no symbol names in comments
 
@@ -153,21 +172,21 @@ Never write issue or ticket references (`#123`, `KEY-123`, "Ticket 13", "the sto
 
 ## Comment length — one line, or ask where the prose belongs
 
-One line by default, two at most at a call site. A paragraph-worthy mechanism (auth flow, caching contract, scheduling semantics) → draft it, then ask **once** at the end where it goes: (1) one block comment at the top of the module/function, (2) `docs/` or an ADR, (3) `CLAUDE.md` if it should steer future work. No answer → option 1 at the narrowest scope. Never repeat the explanation across call sites.
+One line by default, two at most at a call site. A paragraph-worthy mechanism (auth flow, caching contract, scheduling semantics) → draft it and place it yourself: (1) one block comment at the top of the module/function, at the narrowest scope (default), or (2) `docs/` or an ADR when it spans modules. If it should steer future work, (3) `CLAUDE.md` — list it as a suggestion in the summary rather than editing. Say where it went in the summary. Never repeat the explanation across call sites.
 
-## Cleanup pass — offer module-wide, comments only
+## Cleanup pass — recommend and follow, comments only
 
-Keep a tally of pre-existing violations (comment rules, REVIEW.md) in files you touched — don't hunt. After the feature edits, ask once:
+Keep a tally of pre-existing violations (comment rules, REVIEW.md) in files you touched — don't hunt. After the feature edits, print it with your call and follow it without asking:
 ```
 Pre-existing violations in files I touched:
   apps/admin/src/cohort/Dashboard.tsx   9 comments naming symbols; 1 over-long
-Clean these up too? (all / per-file / just edited files / no)
+Cleanup: just the edited functions — small and next to the change; rest → reminder
 ```
-Default **no**. Comment-only, behavior-preserving — no renames, no refactors (list those as reminders). Apply after feature edits and list separately; the commit split is the user's. Over ~10 files or dwarfing the ticket diff → recommend a separate ticket instead. Ask once per session.
+Default **no** (list as a reminder); clean up when it's a handful of comments in code the ticket already edits. Comment-only, behavior-preserving — no renames, no refactors (list those as reminders). Apply after feature edits and list separately; the commit split is the user's. Over ~10 files or dwarfing the ticket diff → recommend a separate ticket instead. Once per session.
 
 ## Things to never do
 
-- Never stage, commit, push, open a PR, deploy, apply IaC, or migrate/seed a shared environment.
+- Never stage, commit, push or open a PR unless the user picked it in §15; never merge, force-push, deploy, apply IaC, or migrate/seed a shared environment.
 - Never change ticket state, assignees or labels.
 - Never accept an epic; never invent missing requirements.
 - Never draft the full plan before an approach is picked, or edit before the plan is approved.
