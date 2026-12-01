@@ -11,6 +11,7 @@ The web-* skills carry **no per-project constants**. Each consuming repo declare
 - project: <owner>/<number>       # optional GitHub Project (v2) for status / estimate / iteration
 - estimate-field: Estimate        # optional Project number field for estimates (days)
 - areas: app, admin, api, infra, docs   # summary prefixes and `area:*` labels
+- issue-types: story=Feature, bug=Bug, task=Task, epic=Epic   # GitHub native issue type for each skill type
 - environments: staging, production
 - companions: <owner>/<repo>, …   # optional sibling repos for cross-repo checks
 - ui-language: he                 # language of user-facing copy (release notes, UI strings)
@@ -25,12 +26,13 @@ All keys are optional. Defaults:
 | `repo` | `git remote get-url origin` → `owner/name` |
 | `project` / `estimate-field` | none — estimate goes to an `est:<N>d` label |
 | `areas` | derived from the monorepo's top-level `apps/*` / `packages/*` dirs |
+| `issue-types` | GitHub: if the repo has native issue types (see *Issue types* below), map each skill type to the type of the same name, and **story → `Feature`** when there is no `Story` type. No native types → `type:*` labels |
 | `environments` | `staging, production` |
 | `ui-language` | language of the repo's existing UI strings; ask if mixed |
 
 ## First run in a repo without the section
 
-Derive what you can (remote, monorepo dirs, existing labels via `gh label list`), show the derived block, and ask **once**: *"No `## Skills config` in CLAUDE.md. Use this and append it? (yes / edit / just this once)"*. Append only on yes. Never put tokens or secrets in it.
+Derive what you can (remote, monorepo dirs, existing labels via `gh label list`, native issue types), show the derived block, and ask **once**: *"No `## Skills config` in CLAUDE.md. Use this and append it? (yes / edit / just this once)"*. Append only on yes. Never put tokens or secrets in it.
 
 ## Tracker mapping
 
@@ -39,7 +41,7 @@ The skills speak one vocabulary — **issue, type, area, priority, milestone, pa
 | Concept | GitHub Issues (`gh`) | Jira (Atlassian MCP) |
 |---|---|---|
 | Issue key | `#123` (or `owner/repo#123` cross-repo) | `KEY-123` |
-| Type | label `type:story` / `type:bug` / `type:task` / `type:epic` (or the org's native issue type if `gh issue create --type` is supported) | `issueTypeName` Story / Bug / Task / Epic |
+| Type | native issue type per `issue-types` (`--type <name>`; default Story → Feature, Bug, Task, Epic), **no type label**. Only when the repo has no native issue types: label `type:story` / `type:bug` / `type:task` / `type:epic` | `issueTypeName` Story / Bug / Task / Epic |
 | Area | label `area:<area>` + summary prefix `[<area>]` | summary prefix `[<area>]`, label `<area>` |
 | Priority | label `priority:high` / `priority:low` (Medium = no label) | `priority` field |
 | Release | milestone `vX.Y.Z` | `fixVersions` |
@@ -48,6 +50,15 @@ The skills speak one vocabulary — **issue, type, area, priority, milestone, pa
 | Description | markdown body (`--body-file`) | `contentFormat: "markdown"` |
 
 Create a missing label only after the user approves it in the same preview (`gh label create`).
+
+## Issue types (GitHub)
+
+The skills' type vocabulary stays **Story / Bug / Task / Epic**; on GitHub each maps to a native issue type, never to both a type and a `type:*` label.
+
+- Discover: `gh api graphql -f query='query{repository(owner:"<o>",name:"<r>"){issueTypes(first:25){nodes{name}}}}' --jq '.data.repository.issueTypes.nodes[].name'` (empty or an error → the repo has no native types; use labels).
+- Set: `gh issue create --type <name>` / `gh issue edit <n> --type <name>`; read: `gh issue view <n> --json issueType`.
+- An issue that has sub-issues is an **Epic**; its children are Feature / Bug / Task.
+- A mapped type missing from the repo → say so and drop the field; never fall back to a label silently or create the type.
 
 ## Estimation convention
 

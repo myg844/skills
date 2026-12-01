@@ -35,7 +35,7 @@ Follow-ups ("now also do X") are normal conversation in the same session.
 Arg → branch name → recent commit messages. Several distinct keys → ask which is primary.
 
 ### 2. Fetch the ticket and its surroundings (parallel)
-- GitHub: `gh issue view <n> --json number,title,body,labels,milestone,state,url,comments`; parent/sub-issues via `gh api repos/{o}/{r}/issues/<n>/parent` and `/sub_issues` (ignore if unsupported); issues referenced in the body → one line each (key, state, title).
+- GitHub: `gh issue view <n> --json number,title,body,issueType,labels,milestone,state,url,comments`; parent/sub-issues via `gh api repos/{o}/{r}/issues/<n>/parent` and `/sub_issues` (ignore if unsupported); issues referenced in the body → one line each (key, state, title).
 - Jira: `getJiraIssue` (markdown, `*all`), parent epic, `parent = KEY` siblings, issue links — one line each.
 Don't deep-read every link; surface them so the user can flag what matters.
 

@@ -35,7 +35,8 @@ git branch --show-current
 git log -n 20 --oneline
 git diff --stat HEAD~5..HEAD 2>/dev/null
 ls CLAUDE.md README.md package.json pnpm-workspace.yaml turbo.json 2>/dev/null
-gh label list --limit 100            # GitHub: existing type/area/priority labels
+gh label list --limit 100            # GitHub: existing area/priority labels
+gh api graphql -f query='query{repository(owner:"<o>",name:"<r>"){issueTypes(first:25){nodes{name}}}}' --jq '.data.repository.issueTypes.nodes[].name'   # GitHub: native issue types (skip if `issue-types` is set)
 gh api repos/{owner}/{repo}/milestones --jq '.[].title'   # GitHub: open milestones
 ```
 
@@ -51,6 +52,8 @@ If the conversation already contains the problem or task, that **is** the seed. 
 | No deliverable: research, spike, POC, "is X feasible", vendor evaluation | **Task** |
 
 State the choice in the preview. If genuinely ambiguous, ask once with the two best candidates.
+
+On GitHub the type is written as the native issue type from the config's `issue-types` (default Story → `Feature`; see *Issue types* in project-config.md), not as a `type:*` label. Labels only when the repo has no native issue types.
 
 ### 4. Pick the area
 
@@ -104,7 +107,7 @@ From the files / package the work touches (`apps/app` → app, `apps/admin` → 
 
 ```
 Tracker:      GitHub — <owner>/<repo>
-Type:         Story            → label type:story
+Type:         Story            → issue type Feature
 Summary:      [admin] Show overdue participants on the cohort dashboard
 Area:         admin            → label area:admin
 Priority:     Medium
@@ -123,7 +126,7 @@ Then ask: **"Create this ticket? (yes / edit <field> / cancel)"**. Anything othe
 
 ### 6. Update mode
 
-1. Fetch: `gh issue view <n> --json number,title,body,labels,milestone,assignees,state,url` (Jira: `getJiraIssue`, markdown, `*all`).
+1. Fetch: `gh issue view <n> --json number,title,body,issueType,labels,milestone,assignees,state,url` (Jira: `getJiraIssue`, markdown, `*all`).
 2. Show the current ticket (trim huge bodies).
 3. Draft the change as **before / after** per field; for the body prefer replacing one section over a rewrite.
 4. If the scope changed, re-run §8 and update `# documentation` in the same edit — a stale `None.` is worse than no section.
@@ -131,8 +134,8 @@ Then ask: **"Create this ticket? (yes / edit <field> / cancel)"**. Anything othe
 
 ### 7. Push and report
 
-- **GitHub create:** write the body to a temp file, then `gh issue create --repo <repo> --title … --body-file <f> --label … [--milestone …]`. Then, if applicable: attach to the parent epic as a sub-issue (fallback: append `- [ ] #<n>` to the epic's *child tickets* section — that's an epic edit, include it in the preview), and `gh project item-add` + set the estimate field.
-- **GitHub update:** `gh issue edit <n> [--title] [--body-file] [--add-label/--remove-label] [--milestone]`.
+- **GitHub create:** write the body to a temp file, then `gh issue create --repo <repo> --title … --body-file <f> --type <issue type> --label <area/priority labels> [--milestone …]`. Then, if applicable: attach to the parent epic as a sub-issue (fallback: append `- [ ] #<n>` to the epic's *child tickets* section — that's an epic edit, include it in the preview), and `gh project item-add` + set the estimate field. If the parent epic isn't typed `Epic` yet, set it (`gh issue edit <epic> --type Epic`) — include that in the preview.
+- **GitHub update:** `gh issue edit <n> [--title] [--body-file] [--type] [--add-label/--remove-label] [--milestone]`.
 - **Jira:** `createJiraIssue` / `editJiraIssue` with `contentFormat: "markdown"`, custom fields under `additional_fields` / `fields`.
 
 Report one line: key + URL. Don't repeat the description. Then the §8 reminders, if any.
@@ -169,7 +172,8 @@ Reminder format: `<item> may need updating: <one-line reason>` / `Version bump l
 - Never invent versions, milestones, parent epics, URLs or environment details.
 - Never paste long logs into the body — tell the user to attach files after creation (neither `gh` nor the Atlassian MCP uploads attachments to issues).
 - Never add sections the template doesn't define, and never file a story/bug with an empty or placeholder `# documentation`.
-- Never create labels, milestones or project fields that weren't in the approved preview.
+- Never create labels, milestones, issue types or project fields that weren't in the approved preview.
+- Never add a `type:*` label on a repo that has native issue types.
 - Never edit companion docs from this skill — record and remind only.
 - Never write a deliverable to the repo root; if the user wants the draft on disk it goes to `reports/`.
 
