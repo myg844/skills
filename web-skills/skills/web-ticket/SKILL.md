@@ -68,7 +68,7 @@ From the files / package the work touches (`apps/app` → app, `apps/admin` → 
 - `story.md` — what needs to be done / design / how is it tested / automation / documentation
 - `bug.md` — what happened / Environment / investigation notes / how is it tested / automation / documentation
 - `task.md` — goal / approach / deliverable
-- `epic.md` — overview / scope / child tickets
+- `epic.md` — overview / scope (no child-ticket list: children are linked as sub-issues, and the tracker shows them)
 
 **Section discipline** — only the template's sections. Never add `Background`, `Acceptance criteria`, `Notes`, `References`, `Context`. Content that doesn't fit belongs in `design` or nowhere.
 
@@ -134,7 +134,7 @@ Then ask: **"Create this ticket? (yes / edit <field> / cancel)"**. Anything othe
 
 ### 7. Push and report
 
-- **GitHub create:** write the body to a temp file, then `gh issue create --repo <repo> --title … --body-file <f> --type <issue type> --label <area/priority labels> [--milestone …]`. Then, if applicable: attach to the parent epic as a sub-issue (fallback: append `- [ ] #<n>` to the epic's *child tickets* section — that's an epic edit, include it in the preview), and `gh project item-add` + set the estimate field. If the parent epic isn't typed `Epic` yet, set it (`gh issue edit <epic> --type Epic`) — include that in the preview.
+- **GitHub create:** write the body to a temp file, then `gh issue create --repo <repo> --title … --body-file <f> --type <issue type> --label <area/priority labels> [--milestone …]`. Then, if applicable: attach to the parent epic as a sub-issue (never list the child in the epic's body), and `gh project item-add` + set the estimate field. If the parent epic isn't typed `Epic` yet, set it (`gh issue edit <epic> --type Epic`) — include that in the preview.
 - **GitHub update:** `gh issue edit <n> [--title] [--body-file] [--type] [--add-label/--remove-label] [--milestone]`.
 - **Jira:** `createJiraIssue` / `editJiraIssue` with `contentFormat: "markdown"`, custom fields under `additional_fields` / `fields`.
 
@@ -181,5 +181,5 @@ Reminder format: `<item> may need updating: <one-line reason>` / `Version bump l
 
 - `gh` not authenticated → tell the user to run `gh auth login`; offer to save the draft to `reports/<slug>_ticket.md`.
 - Unknown milestone / parent → drop the field, warn, proceed only after the user re-approves.
-- Sub-issue API not available on the repo → fall back to the epic checklist, say so.
+- Sub-issue API not available on the repo → say so and leave the child unlinked; never add it to the epic's body instead.
 - Permission or validation error → show it verbatim; don't retry silently.

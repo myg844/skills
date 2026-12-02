@@ -45,7 +45,7 @@ The skills speak one vocabulary — **issue, type, area, priority, milestone, pa
 | Area | label `area:<area>` + summary prefix `[<area>]` | summary prefix `[<area>]`, label `<area>` |
 | Priority | label `priority:high` / `priority:low` (Medium = no label) | `priority` field |
 | Release | milestone `vX.Y.Z` | `fixVersions` |
-| Parent (epic) | sub-issue of the epic issue (`gh api repos/<o>/<r>/issues/<epic>/sub_issues -F sub_issue_id=<id>`); fallback: add `- [ ] #<child>` to the epic's *child tickets* list | `parent: { key }` |
+| Parent (epic) | sub-issue of the epic issue (`gh api repos/<o>/<r>/issues/<epic>/sub_issues -F sub_issue_id=<id>`); never a list of children in the epic's body | `parent: { key }` |
 | Estimate | Project number field `estimate-field`; else label `est:<N>d` | story-point field the project uses (ask once, then add it to the config line) |
 | Description | markdown body (`--body-file`) | `contentFormat: "markdown"` |
 
