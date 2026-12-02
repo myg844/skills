@@ -23,7 +23,7 @@ Tracker, repo, areas, labels and estimate field come from the consuming repo's `
 
 ### 1. Load config and mode
 
-Read the repo's `CLAUDE.md` → `## Skills config` (first-run handling is in project-config.md). Check the tracker tool is usable: `gh auth status` for GitHub; the Atlassian MCP for Jira. If not, say exactly what's missing and stop — don't fall back to writing the ticket somewhere else silently (offering a `reports/` draft is fine).
+Read the repo's `CLAUDE.md` → `## Skills config` (or `AGENTS.md` if `CLAUDE.md` is absent; first-run handling is in project-config.md). Check the tracker tool is usable: `gh auth status` for GitHub; the Atlassian MCP for Jira. If not, say exactly what's missing and stop — don't fall back to writing the ticket somewhere else silently (offering a `reports/` draft is fine).
 
 ### 2. Gather context (create mode)
 
@@ -34,7 +34,7 @@ git rev-parse --show-toplevel
 git branch --show-current
 git log -n 20 --oneline
 git diff --stat HEAD~5..HEAD 2>/dev/null
-ls CLAUDE.md README.md package.json pnpm-workspace.yaml turbo.json 2>/dev/null
+ls CLAUDE.md AGENTS.md README.md package.json pnpm-workspace.yaml turbo.json 2>/dev/null
 gh label list --limit 100            # GitHub: existing area/priority labels
 gh api graphql -f query='query{repository(owner:"<o>",name:"<r>"){issueTypes(first:25){nodes{name}}}}' --jq '.data.repository.issueTypes.nodes[].name'   # GitHub: native issue types (skip if `issue-types` is set)
 gh api repos/{owner}/{repo}/milestones --jq '.[].title'   # GitHub: open milestones
@@ -154,6 +154,7 @@ Used twice: at draft time to fill `# documentation`, and after pushing as one-li
 | **Analytics / tracking plan** | new, renamed or removed product event or property |
 | **Privacy / data inventory** | new personal-data field, new processor (vendor), changed retention, data leaving the region |
 | **User / admin docs, README, ADRs** | changed setup steps, new admin workflow, an architectural decision worth recording |
+| **Agent instructions** (`CLAUDE.md`, `AGENTS.md`, `.agents/rules/*.md`) | new top-level app/package/area, changed build/test command, or new area-specific invariant/gotcha — update the area's `CLAUDE.md` and add/update its `.agents/rules/<area>.md` glob wrapper when the repo uses them (per project-config.md) |
 | **CHANGELOG** | any user-visible change, if the repo keeps one |
 
 Version bumps — name which one likely moves, never bump it yourself:

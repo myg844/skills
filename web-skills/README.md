@@ -1,6 +1,6 @@
 # web-skills
 
-Claude Code skills for planning and shipping web projects. Part of the [`myg844-skills`](../README.md) marketplace.
+Claude Code and Antigravity (`agy`) skills for planning and shipping web projects. Part of the [`myg844-skills`](../README.md) marketplace.
 
 ```text
 /plugin install web-skills@myg844-skills
@@ -19,6 +19,8 @@ Each skill works qualified (`/web-skills:web-ticket …`), short (`/web-ticket �
 ## Per-project setup
 
 The skills hold no project constants. Each repo you use them in gets a `## Skills config` section in its `CLAUDE.md` (tracker, repo, GitHub Project, areas, environments, UI language). On first run a skill derives a proposal and asks before appending it. Format: [`skills/web-ticket/reference/project-config.md`](skills/web-ticket/reference/project-config.md).
+
+For repos used with both Claude Code and Antigravity (`agy`), [`project-config.md`](skills/web-ticket/reference/project-config.md) also documents the dual-tool layout (root `AGENTS.md` bridge + per-area `CLAUDE.md` files paired with `.agents/rules/*.md` glob triggers).
 
 Add `reports/` to each consuming repo's `.gitignore` — plans, drafts and saved reviews land there.
 

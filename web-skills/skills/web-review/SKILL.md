@@ -45,7 +45,7 @@ git rev-list --left-right --count origin/<default>...HEAD
 ```
 The diff runs from the merge base to the **working tree**, so commits and uncommitted edits are reviewed together (web-develop stops before committing). Read untracked files from the list in full as new files, except build output, lockfiles and binaries.
 
-**Both** — linked ticket: `ticket=<key>` argument → PR `closingIssuesReferences` → branch name → PR title/body → commits (`#\d+`, `KEY-\d+`); none → ask once (`none` skips Lens A). Fetch per the tracker mapping. Read `REVIEW.md` at the repo root if present and apply it silently.
+**Both** — linked ticket: `ticket=<key>` argument → PR `closingIssuesReferences` → branch name → PR title/body → commits (`#\d+`, `KEY-\d+`); none → ask once (`none` skips Lens A). Fetch per the tracker mapping. Read `REVIEW.md` at the repo root if present and apply it silently, along with root `CLAUDE.md` (or `AGENTS.md` if absent) and any touched area's `<area>/CLAUDE.md` / `.agents/rules/*.md`.
 
 ## Lens A — Ticket alignment
 
@@ -92,17 +92,17 @@ Correctness first, then the web-specific checks below. Apply REVIEW.md. Only men
 
 **Effort scales the search, not the bar:** `low` — one pass, confident findings only; `medium` — full pass + the three cross-cutting checks, verified findings only; `high` — also read callers/callees of touched functions, widen the invariant sweep, show `PLAUSIBLE —` findings; `max` — as high, plus adversarial inputs for every new branch/state transition, and **parallel mode**.
 
-**Parallel mode — `max` only, Lens C only**, and only when the diff exceeds ~150 changed lines or 3 files (otherwise note *"(diff small; ran Lens C inline)"*). Use the Agent tool (`general-purpose`): (1) finders in one message — correctness/bugs, cross-file invariants, git history & prior PRs (`git blame`/log on touched ranges, earlier review comments that apply again), conventions (REVIEW.md, CLAUDE.md, comment scans), security & privacy — each returns `path:line — issue — rationale`; dedupe by `path:line`; (2) one verifier agent per candidate running the verify step below, returning CONFIRMED / PLAUSIBLE / REFUTED. Synthesize into one ordinary Lens C with one Recommendation. A dead agent → cover that strand inline and say so.
+**Parallel mode — `max` only, Lens C only**, and only when the diff exceeds ~150 changed lines or 3 files (otherwise note *"(diff small; ran Lens C inline)"*). Use Claude Code's Agent tool (`general-purpose`) or Antigravity's fresh subagent: (1) finders in one message — correctness/bugs, cross-file invariants, git history & prior PRs (`git blame`/log on touched ranges, earlier review comments that apply again), conventions (REVIEW.md, CLAUDE.md, comment scans), security & privacy — each returns `path:line — issue — rationale`; dedupe by `path:line`; (2) one verifier agent per candidate running the verify step below, returning CONFIRMED / PLAUSIBLE / REFUTED. Synthesize into one ordinary Lens C with one Recommendation. A dead agent → cover that strand inline and say so.
 
 **Adversarially verify every finding:** (1) construct a concrete failure scenario (inputs, state, call order, user role); (2) try to refute it — upstream guard, middleware, schema, type, existing test; (3) verdict CONFIRMED / PLAUSIBLE / REFUTED; drop REFUTED; (4) `low`/`medium` list CONFIRMED only; `high`/`max` also PLAUSIBLE, prefixed `PLAUSIBLE —` with the one unverified thing. Every 🔴 states its trigger inline ("a participant passing another user's id gets their answers").
 
 **Look past the diff boundary:**
 1. **New field / state / rule → every sibling path.** Open the other handlers, queries, UI views and jobs that touch the same entity, even with no `+` lines, and confirm they honor it (e.g. a new "archived" flag respected by the list endpoint *and* the export *and* the reminder job).
 2. **Accumulators** — a later unconditional write clobbering an earlier, more specific status/error.
-3. **Doc / example drift** — prose or spec edits that leave request/response examples, README snippets or `.env.example` stale.
+3. **Doc / example drift** — prose or spec edits that leave request/response examples, README snippets, `.env.example`, or area `CLAUDE.md` files stale; when a diff adds a new area or alters commands/invariants in a repo using `.agents/rules/` or root `AGENTS.md`, verify matching `.agents/rules/<area>.md` glob wrappers (flat directory, quoted globs, valid relative `@[label](path)` targets).
 
 **Mechanical scans** (every effort level, no verify step, `+` lines only, cap 10 per file):
-- **Ticket keys in the repo's files** (`#\d+` issue refs, `KEY-\d+` or "Ticket \d+" in code, comments, config, IaC, tests, docs, README, `CLAUDE.md`, `REVIEW.md`) → 🟡, belongs in the commit/PR/tracker. Skip hex colors (`#181818`) and a generic `Closes #N` placeholder in convention text.
+- **Ticket keys in the repo's files** (`#\d+` issue refs, `KEY-\d+` or "Ticket \d+" in code, comments, config, IaC, tests, docs, README, `CLAUDE.md`, `AGENTS.md`, `.agents/rules/*.md`, `REVIEW.md`) → 🟡, belongs in the commit/PR/tracker. Skip hex colors (`#181818`) and a generic `Closes #N` placeholder in convention text.
 - **Symbol names in comments** → 🟡 (🟠 if already wrong). Exceptions: `@param`-style tags, external names (Web APIs, headers, env vars, SDK methods, CSS properties), cross-file pointers.
 - **Over-long call-site comments** (> 2 lines) or the same explanation repeated across sites → 🟡; recommend module block comment, `docs/`/ADR, or CLAUDE.md. Deliberate module-header blocks are fine.
 - Heavy pre-existing violations in a touched file → one 🔵 with a count; mention `/web-develop`'s cleanup pass.
@@ -147,7 +147,7 @@ Read `<repo-root>/REVIEW.md` and apply it to Lens C (and cross-cutting preferenc
 - Never silently skip Lens B; never run the checklist when a PR exists or the comment walk without one.
 - Never run CI, e2e, or anything with cloud credentials to "check"; predict from workflow files.
 - Never clone or write to companion repos.
-- Never edit CLAUDE.md or the ticket — REVIEW.md appends are the one exception.
+- Never edit `CLAUDE.md`, `AGENTS.md`, `.agents/rules/*`, or the ticket — `REVIEW.md` appends are the one exception.
 - Never dump long diffs; reference `path:line`.
 - Never let mechanical scans outweigh a real finding; never enter parallel mode below `max`.
 - Saving the review on request → `reports/<PR-or-ticket>_review.md`, never the repo root.

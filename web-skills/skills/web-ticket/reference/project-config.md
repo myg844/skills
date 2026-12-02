@@ -1,6 +1,6 @@
 # Project config — shared by every web-* skill
 
-The web-* skills carry **no per-project constants**. Each consuming repo declares its tracker and conventions in a `## Skills config` section of its own `CLAUDE.md`. Every skill reads that section at start; nothing here is hardcoded.
+The web-* skills carry **no per-project constants**. Each consuming repo declares its tracker and conventions in a `## Skills config` section of its own `CLAUDE.md` (or `AGENTS.md` when `CLAUDE.md` is absent; `CLAUDE.md` wins if both exist). Every skill reads that section at start; nothing here is hardcoded.
 
 ## Shape
 
@@ -33,6 +33,22 @@ All keys are optional. Defaults:
 ## First run in a repo without the section
 
 Derive what you can (remote, monorepo dirs, existing labels via `gh label list`, native issue types), show the derived block, and ask **once**: *"No `## Skills config` in CLAUDE.md. Use this and append it? (yes / edit / just this once)"*. Append only on yes. Never put tokens or secrets in it.
+
+## Dual-tool instructions (Claude Code + Antigravity)
+
+Repos used with both Claude Code and Antigravity (`agy`) can share one instruction set without duplicating prose:
+
+- **Root:** Keep `CLAUDE.md` as the source of truth (including `## Skills config`), and add a 1-line root `AGENTS.md` containing `@[CLAUDE.md](CLAUDE.md)` so Antigravity inlines it while Claude Code reads `CLAUDE.md`.
+- **Per-area instructions (monorepos):** Keep local conventions and gotchas in `<area>/CLAUDE.md` (auto-loaded lazily by Claude Code per directory), and pair each with a flat `.agents/rules/<area>.md` glob wrapper for Antigravity:
+  ```markdown
+  ---
+  trigger: glob
+  globs: "<area>/**"
+  description: "<one-line scope>"
+  ---
+  @[<Area> rules](../../<area>/CLAUDE.md)
+  ```
+- **Antigravity rules:** `@[label](path)` resolves relative to `.agents/rules/` (hence `../../`); `.agents/rules/` is scanned flat (no nested subdirectories); quote YAML glob values starting with `*`. Keep area files concise (local gotchas/commands only; never duplicate root `CLAUDE.md`/`REVIEW.md`, and never include ticket numbers).
 
 ## Tracker mapping
 

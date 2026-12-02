@@ -45,8 +45,9 @@ Don't deep-read every link; surface them so the user can flag what matters.
 ```bash
 git rev-parse --show-toplevel; git branch --show-current; git status --porcelain; git log -n 20 --oneline
 ls CLAUDE.md REVIEW.md AGENTS.md README.md package.json pnpm-workspace.yaml turbo.json tsconfig*.json .nvmrc 2>/dev/null
+ls .agents/rules 2>/dev/null
 ```
-Read `CLAUDE.md`, `REVIEW.md` (its rules bind during implementation, not just review), and the relevant `package.json` scripts. Identify the stack **from the repo** — framework, router, UI library, data layer, test runners, lint/format, IaC. No built-in matrix.
+Read `CLAUDE.md` (or `AGENTS.md` if absent), `REVIEW.md` (its rules bind during implementation, not just review), any subdirectory `CLAUDE.md` covering the ticket's areas, and the relevant `package.json` scripts. Identify the stack **from the repo** — framework, router, UI library, data layer, test runners, lint/format, IaC. No built-in matrix.
 
 ### 5. Branch hygiene
 If the branch doesn't reference the key: *"Current branch `<b>` doesn't reference #123. Create `<n>-<slug>` from `<default>`?"* (slug ≤ 40 chars kebab-case from the title; follow the repo's branch convention if CLAUDE.md states one). Default branch via `gh repo view --json defaultBranchRef -q .defaultBranchRef.name`, fallback `git symbolic-ref`. Dirty tree → don't switch; show it and ask. Declined → continue with a one-line note.
@@ -101,10 +102,10 @@ Plan mode → `EnterPlanMode`; inline → fenced block + *"Approve? (yes / edit 
 After edits, run what the repo defines for the touched packages — typically `typecheck`, `lint`, and **unit** tests (e.g. `pnpm --filter <pkg> typecheck && pnpm --filter <pkg> lint && pnpm --filter <pkg> test`). Fix failures your change caused; report pre-existing ones without fixing them. **Don't** run e2e suites, anything needing cloud credentials, or anything touching a shared environment unless the user asks — give the command instead. If dependencies aren't installed or the network is off, say so and give the commands.
 
 ### 12. Companion docs
-Start from the ticket's `# documentation` section — every bullet is in scope; account for each (edited or reminded). Re-run web-ticket §8 against the actual diff; if the ticket's list is incomplete or wrong, say so. **Same repo → edit** (e.g. `.env.example`, OpenAPI spec, translation file, README, ADR). **Other repo → remind.** Version fields → remind only; never bump.
+Start from the ticket's `# documentation` section — every bullet is in scope; account for each (edited or reminded). Re-run web-ticket §8 against the actual diff; if the ticket's list is incomplete or wrong, say so. **Same repo → edit** (e.g. `.env.example`, OpenAPI spec, translation file, README, ADR). When the change adds an area/package or alters area commands or guardrails, update the relevant `<area>/CLAUDE.md` and keep its `.agents/rules/<area>.md` glob wrapper (and root `AGENTS.md` bridge, if present) in sync per project-config.md. **Other repo → remind.** Version fields → remind only; never bump.
 
 ### 13. Fresh-context review
-Skipped with `no-review`. After §12 (and the cleanup pass, if any), have the diff reviewed by an agent that didn't write it. Use the Agent tool with `subagent_type: "general-purpose"` — **not** a fork, so it starts without this conversation and judges the code only against the ticket, `CLAUDE.md` and `REVIEW.md`. Resolve `${CLAUDE_PLUGIN_ROOT}` to an absolute path first; prompt:
+Skipped with `no-review`. After §12 (and the cleanup pass, if any), have the diff reviewed by an agent that didn't write it. Start a fresh read-only subagent via Claude Code's `Agent` tool (`subagent_type: "general-purpose"`) or Antigravity's `define_subagent`/`invoke_subagent` — **not** a fork, so it starts without this conversation and judges the code only against the ticket, `CLAUDE.md`, `REVIEW.md`, and any touched area's `CLAUDE.md`. Resolve `${CLAUDE_PLUGIN_ROOT}` (or the installed plugin directory) to an absolute path first; prompt:
 ```
 Review a branch you did not write. Repo: <repo root>.
 Invoke the skill web-skills:web-review with args: branch ticket=<key> <effort> headless
@@ -168,7 +169,7 @@ Not violations: structured tags whose job is the name (`@param cohortId`, `@retu
 
 ## No ticket numbers in the repo's files
 
-Never write issue or ticket references (`#123`, `KEY-123`, "Ticket 13", "the story from #12") into code, comments, config, IaC, tests, docs, README, `CLAUDE.md` or `REVIEW.md`. They go stale when tickets close, split or get renumbered, and a draft's ticket number is not the tracker's. Describe the behavior or the pending work instead (`// Rate limiting arrives with the auth API.`, not `// TODO #42`). Ticket keys belong only in the branch name, commit messages, PR titles/bodies and the tracker. This also applies to `CLAUDE.md` edits suggested in a plan or ticket's documentation section. Exception: the repo's own convention text may show a generic placeholder (`Closes #N`).
+Never write issue or ticket references (`#123`, `KEY-123`, "Ticket 13", "the story from #12") into code, comments, config, IaC, tests, docs, README, `CLAUDE.md`, `AGENTS.md`, `.agents/rules/*.md`, or `REVIEW.md`. They go stale when tickets close, split or get renumbered, and a draft's ticket number is not the tracker's. Describe the behavior or the pending work instead (`// Rate limiting arrives with the auth API.`, not `// TODO #42`). Ticket keys belong only in the branch name, commit messages, PR titles/bodies and the tracker. This also applies to `CLAUDE.md` edits suggested in a plan or ticket's documentation section. Exception: the repo's own convention text may show a generic placeholder (`Closes #N`).
 
 ## Comment length — one line, or ask where the prose belongs
 
@@ -195,7 +196,7 @@ Default **no** (list as a reminder); clean up when it's a handful of comments in
 - Never enforce authorization only on the client.
 - Never edit companion docs in another repo, and never bump a version field.
 - Never write symbol names into comments or let a call-site comment exceed two lines.
-- Never write ticket or issue numbers into code, comments, config, docs or `CLAUDE.md`; they belong in commits, PRs and the tracker.
+- Never write ticket or issue numbers into code, comments, config, docs, `CLAUDE.md`, `AGENTS.md`, `.agents/rules/*.md`, or `REVIEW.md`; they belong in commits, PRs and the tracker.
 - Never blanket-rewrite a file when a surgical edit will do.
 - Never review your own diff in place of the §13 subagent, or edit while it runs.
 

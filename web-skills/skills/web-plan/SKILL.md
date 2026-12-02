@@ -148,9 +148,9 @@ Per-ticket headings **must match** the web-ticket templates verbatim (read them 
 2. **Context**, in parallel:
    ```bash
    git rev-parse --show-toplevel; git branch --show-current; git log -n 20 --oneline
-   ls CLAUDE.md README.md package.json pnpm-workspace.yaml turbo.json docs/ 2>/dev/null; ls reports/ 2>/dev/null
+   ls CLAUDE.md AGENTS.md README.md package.json pnpm-workspace.yaml turbo.json docs/ 2>/dev/null; ls .agents/rules/ reports/ 2>/dev/null
    ```
-   Read `CLAUDE.md` (incl. `## Skills config`) and the prior-stage doc if one exists. An issue-key seed → fetch read-only via the web-ticket show flow.
+   Read `CLAUDE.md` (or `AGENTS.md` if absent, incl. `## Skills config`), any area `CLAUDE.md` relevant to the topic, and the prior-stage doc if one exists. An issue-key seed → fetch read-only via the web-ticket show flow.
 3. **Draft.** Under ~300 lines: one pass. Longer: skeleton first (headings + 1–2 lines each), confirm the shape, then fill. Leave `< … >` where the user hasn't given content — **never invent** details, numbers, versions or vendors. Always surface the Docs Update Summary and security/privacy points, even unasked.
 4. **Report** in under 10 lines: path, headings written, placeholders left to fill, requirements with no home.
 5. **Iterate** with surgical edits; re-read the file every time (the user edits between turns). "I left comments" → address `<!-- … -->`, `TODO:`, `??` and unfilled `< … >` in order.
