@@ -43,14 +43,28 @@ Don't deep-read every link; surface them so the user can flag what matters.
 
 ### 4. Repo context (parallel; don't ask what you can derive)
 ```bash
-git rev-parse --show-toplevel; git branch --show-current; git status --porcelain; git log -n 20 --oneline
+git rev-parse --show-toplevel; git rev-parse --git-common-dir; git branch --show-current; git status --porcelain
+git worktree list --porcelain; git rev-list --count @{u}..HEAD 2>/dev/null || echo "no-upstream"
+git log -n 20 --oneline
 ls CLAUDE.md REVIEW.md AGENTS.md README.md package.json pnpm-workspace.yaml turbo.json tsconfig*.json .nvmrc 2>/dev/null
 ls .agents/rules 2>/dev/null
 ```
 Read `CLAUDE.md` (or `AGENTS.md` if absent), `REVIEW.md` (its rules bind during implementation, not just review), any subdirectory `CLAUDE.md` covering the ticket's areas, and the relevant `package.json` scripts. Identify the stack **from the repo** — framework, router, UI library, data layer, test runners, lint/format, IaC. No built-in matrix.
 
-### 5. Branch hygiene
-If the branch doesn't reference the key: *"Current branch `<b>` doesn't reference #123. Create `<n>-<slug>` from `<default>`?"* (slug ≤ 40 chars kebab-case from the title; follow the repo's branch convention if CLAUDE.md states one). Default branch via `gh repo view --json defaultBranchRef -q .defaultBranchRef.name`, fallback `git symbolic-ref`. Dirty tree → don't switch; show it and ask. Declined → continue with a one-line note.
+### 5. Branch & worktree hygiene
+Resolve `<main-root>` (first worktree in `git worktree list --porcelain`), `<default>` (`gh repo view --json defaultBranchRef -q .defaultBranchRef.name`, fallback `git symbolic-ref --short refs/remotes/origin/HEAD | sed 's|^origin/||'`), and `<branch>` (`<n>-<slug>`, slug ≤ 40 chars kebab-case from the title; follow `CLAUDE.md`'s branch convention if stated).
+
+- **Existing worktree for `<key>`** — inspect `git worktree list --porcelain`:
+  1. Current worktree's branch references `<key>` → stay here (`<work-root>` = current root).
+  2. Another existing worktree's branch references `<key>` → switch `<work-root>` to that worktree and announce it (*"Using existing worktree `<path>` on branch `<b>` for `<key>`."*). Never create a duplicate branch or worktree for the same ticket.
+- **No worktree references `<key>` yet:**
+  - Check `git branch -a` for an existing local/remote branch matching `<key>`; if found, target that branch instead of creating a new one from `<default>`. Otherwise target `<branch>` from `origin/<default>` (`git fetch origin <default> --quiet`, fallback local `<default>`).
+  - **Default worktree is clean and pushed** (currently in `<main-root>`, on a named branch, `git status --porcelain` empty, and `git rev-list --count @{u}..HEAD` is `0`) → prefer reusing the default worktree: *"Branch `<b>` is clean and pushed. Create (or check out) `<branch>` from `<default>` in the default worktree, or in a new worktree `.claude/worktrees/<dir>`?"*
+  - **Otherwise** (uncommitted/untracked changes, unpushed commits, no upstream, detached `HEAD`, or currently in a linked worktree for another ticket) → **never switch branches in the current worktree**; offer a new worktree at `<main-root>/.claude/worktrees/<dir>` (`<dir>` = `<branch>` with `/` → `-`, matching Claude Code's native `.claude/worktrees/` layout): *"Current branch `<b>` has uncommitted changes / unpushed commits. Create `<branch>` from `<default>` in a new worktree at `.claude/worktrees/<dir>`?"*
+  - **Creating the worktree:** if `git check-ignore -q .claude/worktrees` fails, append `.claude/worktrees/` to `<git-common-dir>/info/exclude` (never dirty tracked `.gitignore`). Run `git worktree add -b <branch> <main-root>/.claude/worktrees/<dir> origin/<default>` (or `git worktree add <main-root>/.claude/worktrees/<dir> <existing-branch>` if the branch already exists) and set `<work-root>` to it.
+  - Declined → continue in the current worktree with a one-line note (never switch branches on a dirty tree).
+
+All subsequent reads of branch-sensitive files, edits (§10), checks (§11), companion docs (§12), review (§13), and git/PR commands (§15) run against `<work-root>`.
 
 ### 6. Grill only when something concrete is missing
 No clear "done"; an unreachable linked design; one-sentence ticket the links don't fill; no test approach derivable; **no authorization rule for new data access**; UI work with no states/copy. 1–4 batched questions. Well-shaped ticket → skip.
@@ -89,7 +103,7 @@ Companion docs — web-ticket §8 impact
 Plan mode → `EnterPlanMode`; inline → fenced block + *"Approve? (yes / edit <section> / cancel)"*. No edits before an explicit yes. "Skip the plan, just go" still gets a one-paragraph plan and needs a yes.
 
 ### 10. Implement
-- Surgical `Edit`s; match the surrounding code's conventions and the repo's formatter.
+- Surgical `Edit`s in `<work-root>` (the active worktree); match the surrounding code's conventions and the repo's formatter.
 - **Web defaults unless the repo says otherwise:** strict TypeScript, no `any` without a reason; validate input at the API boundary (schema lib the repo already uses); enforce authorization server-side on every read and write, never only in the UI; no secrets or server-only config in client bundles; no PII in logs or analytics; user-facing strings through the i18n layer, never inline; logical CSS properties (`margin-inline-start`, `start/end`) so RTL works; accessible markup (labels, roles, focus, keyboard); handle loading / empty / error states; dates via the repo's timezone-aware helpers.
 - New dependency → only if the plan named it; otherwise stop and ask.
 - Data-model changes must be backward-compatible with the currently deployed code (expand → migrate → contract); state the deploy order in the summary.
@@ -99,7 +113,7 @@ Plan mode → `EnterPlanMode`; inline → fenced block + *"Approve? (yes / edit 
 - Note pre-existing rule violations in the files you touch for §Cleanup pass; handle them there, not mid-feature.
 
 ### 11. Run the fast local checks
-After edits, run what the repo defines for the touched packages — typically `typecheck`, `lint`, and **unit** tests (e.g. `pnpm --filter <pkg> typecheck && pnpm --filter <pkg> lint && pnpm --filter <pkg> test`). Fix failures your change caused; report pre-existing ones without fixing them. **Don't** run e2e suites, anything needing cloud credentials, or anything touching a shared environment unless the user asks — give the command instead. If dependencies aren't installed or the network is off, say so and give the commands.
+After edits, run in `<work-root>` what the repo defines for the touched packages — typically `typecheck`, `lint`, and **unit** tests (e.g. `pnpm --filter <pkg> typecheck && pnpm --filter <pkg> lint && pnpm --filter <pkg> test`). If `<work-root>` is a newly created worktree missing `node_modules` / installed deps, run the repo's frozen install (e.g. `pnpm install --frozen-lockfile`) first; if dependencies can't be installed or the network is off, say so and give the commands. Fix failures your change caused; report pre-existing ones without fixing them. **Don't** run e2e suites, anything needing cloud credentials, or anything touching a shared environment unless the user asks — give the command instead.
 
 ### 12. Companion docs
 Start from the ticket's `# documentation` section — every bullet is in scope; account for each (edited or reminded). Re-run web-ticket §8 against the actual diff; if the ticket's list is incomplete or wrong, say so. **Same repo → edit** (e.g. `.env.example`, OpenAPI spec, translation file, README, ADR). When the change adds an area/package or alters area commands or guardrails, update the relevant `<area>/CLAUDE.md` and keep its `.agents/rules/<area>.md` glob wrapper (and root `AGENTS.md` bridge, if present) in sync per project-config.md. **Other repo → remind.** Version fields → remind only; never bump.
@@ -107,7 +121,7 @@ Start from the ticket's `# documentation` section — every bullet is in scope; 
 ### 13. Fresh-context review
 Skipped with `no-review`. After §12 (and the cleanup pass, if any), have the diff reviewed by an agent that didn't write it. Start a fresh read-only subagent via Claude Code's `Agent` tool (`subagent_type: "general-purpose"`) or Antigravity's `define_subagent`/`invoke_subagent` — **not** a fork, so it starts without this conversation and judges the code only against the ticket, `CLAUDE.md`, `REVIEW.md`, and any touched area's `CLAUDE.md`. Resolve `${CLAUDE_PLUGIN_ROOT}` (or the installed plugin directory) to an absolute path first; prompt:
 ```
-Review a branch you did not write. Repo: <repo root>.
+Review a branch you did not write. Repo: <active worktree root>.
 Invoke the skill web-skills:web-review with args: branch ticket=<key> <effort> headless
 If that skill isn't available, read <absolute path to web-review/SKILL.md> and follow it with those args.
 Read-only: don't edit, stage or commit anything. Return the full review as your final message.
@@ -127,6 +141,7 @@ Agent fails or returns nothing → say so, and recommend `/web-review branch` in
 ```
 #123  — <title>                         [type, milestone]
 Branch:    <branch>                      [created / existing]
+Worktree:  <path>                        [created / existing / default]
 Plan:      approved via <plan-mode | inline>
 Edits:     <N> changed, <M> created
    • path — intent
@@ -147,12 +162,12 @@ Then each review finding with its outcome (fixed / skipped: why). End with the b
 
 ### 15. Ask what's next
 One `AskUserQuestion`, recommended option first (label it *(Recommended)*), based on where things stand:
-- **Commit, push and open a PR** — recommended when checks pass and no 🔴/🟠 is left. Existing PR for the branch (`gh pr view --json url`) → *commit and push to <PR>*. Not on a ticket branch → offer the §5 branch first.
+- **Commit, push and open a PR** — recommended when checks pass and no 🔴/🟠 is left. Existing PR for the branch (`gh pr view --json url`) → *commit and push to <PR>*. Not on a ticket branch → offer the §5 branch/worktree first.
 - **Review again** — a new fresh-context subagent (§13); recommended when the fixes were large or touched authz/data access.
 - **Run the slower checks** — integration / e2e the repo defines (`docker compose up` first if they need it); recommended when the change touches the API, data access or screens.
 - **Stop here** — leave the changes uncommitted.
 
-On *commit/PR*: stage only the files in the §14 list (never `.env*`, keys, build output); one commit — `git add -A` is never used. Follow the repo's conventions (Conventional Commits, branch naming, PR template, `Closes #N` in the PR body, attribution lines the session requires). Push with `-u`, `gh pr create` with a body of: what changed, why, how it was tested, review outcome, companion-doc reminders. Never `--force`, never merge, never `--admin`. Print the PR URL and mention `/steward` to watch CI.
+On *commit/PR*: run git/gh commands in `<active worktree root>`, staging only the files in the §14 list (never `.env*`, keys, build output); one commit — `git add -A` is never used. Follow the repo's conventions (Conventional Commits, branch naming, PR template, `Closes #N` in the PR body, attribution lines the session requires). Push with `-u`, `gh pr create` with a body of: what changed, why, how it was tested, review outcome, companion-doc reminders. Never `--force`, never merge, never `--admin`. Print the PR URL, mention `/steward` to watch CI, and when working in a linked worktree, print a post-merge cleanup reminder (`git worktree remove <path>`) without removing it automatically.
 
 On *review again* or *checks*: run it, act on the results like §13, then ask §15 again. *Other* → do what the user says within these rules.
 
@@ -188,6 +203,7 @@ Default **no** (list as a reminder); clean up when it's a handful of comments in
 ## Things to never do
 
 - Never stage, commit, push or open a PR unless the user picked it in §15; never merge, force-push, deploy, apply IaC, or migrate/seed a shared environment.
+- Never switch branches in a dirty or unpushed worktree, stash/discard uncommitted changes in another worktree, or remove/prune a worktree without explicit approval.
 - Never change ticket state, assignees or labels.
 - Never accept an epic; never invent missing requirements.
 - Never draft the full plan before an approach is picked, or edit before the plan is approved.
@@ -204,6 +220,7 @@ Default **no** (list as a reminder); clean up when it's a handful of comments in
 
 - No key found → ask once. Tracker fetch fails → show the error, abort.
 - Partial link fetch failure → continue, note which links failed.
-- Dirty tree on branch switch → don't switch; ask.
+- Dirty or unpushed current worktree → don't switch branches there; offer a new worktree at `.claude/worktrees/<dir>` instead (if declined, stay put with a note).
+- Worktree creation fails (branch already checked out elsewhere, path exists, or permission error) → show the error and `git worktree list`; ask before proceeding.
 - Checks can't run (deps missing, no network) → say so, give the commands, don't mark them passed.
 - Plan mode unavailable → inline, with a one-line note.
